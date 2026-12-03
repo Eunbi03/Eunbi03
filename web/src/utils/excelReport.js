@@ -76,7 +76,7 @@ export async function downloadAttendanceRegister({ year, month, daysInMonth, dow
       merge(`${c0}5:${c3}5`);
       const w = group[g];
       set(`${c0}4`, w ? w.name : "", { bold: true, fill: GRAY });
-      set(`${c0}5`, w ? (w.remark || w.workplaceName || "") : "", { fill: GRAY });
+      set(`${c0}5`, w ? (w.remark || "") : "", { fill: GRAY });
     }
 
     // 6행: 날짜/요일/출근·출근지·퇴근·퇴근지 (4회 반복) — 음영
