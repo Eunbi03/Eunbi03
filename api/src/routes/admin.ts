@@ -2379,7 +2379,7 @@ router.get('/monthly-overview', async (req: Request, res: Response): Promise<voi
   if (ids.length) {
     const { rows: recs } = await pool.query(
       `SELECT user_id, date::text AS date, check_in_time, check_out_time, status,
-              work_note_in, work_note_out, work_note_today, daily_report, leave_type
+              work_note_in, work_note_out, check_in_place, check_out_place, work_note_today, daily_report, leave_type
        FROM attendance_records WHERE user_id=ANY($1) AND date>=$2 AND date<=$3`,
       [ids, fromDate, toDate]
     );
@@ -2449,8 +2449,10 @@ router.get('/monthly-overview', async (req: Request, res: Response): Promise<voi
       days.push({
         checkIn: hhmm(r?.check_in_time),
         checkOut: hhmm(r?.check_out_time),
-        checkInPlace: r?.work_note_in || null,
-        checkOutPlace: r?.work_note_out || null,
+        // 출퇴근지: 퇴근 폼에 적은 텍스트(work_note) 우선, 비어 있으면 출근/퇴근 시 GPS로 감지된
+        //  근무지(check_in/out_place)로 폴백 → 퇴근 누락·폼 미작성이어도 출근지(및 가능하면 퇴근지)가 표시됨.
+        checkInPlace: r?.work_note_in || r?.check_in_place || null,
+        checkOutPlace: r?.work_note_out || r?.check_out_place || null,
         late, missingIn, missingOut, noteMiss, bothMissing,
         leave: lt || undefined,
       });
