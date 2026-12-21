@@ -362,6 +362,18 @@ router.post('/auto-login',
       res.status(403).json({ error: '로그인 세션이 만료되었습니다.' }); return;
     }
 
+    // 슬라이딩 만료: 자동로그인이 성공할 때마다 refresh 토큰 수명을 다시 90일로 연장한다.
+    //  → 앱을 꾸준히 쓰는 한 세션이 만료되지 않아, 비번을 몰라 재로그인 못 해 잠기는 사고를 예방.
+    //  (토큰 값/해시는 그대로 두고 만료 시각만 미룬다. 실패해도 자동로그인 자체에는 영향 없음)
+    try {
+      const slidingExpiry = getRefreshTokenExpiry();
+      if (isAdminUser) {
+        await pool.query('UPDATE admin_devices SET refresh_token_expires_at=$1 WHERE user_id=$2 AND device_id=$3', [slidingExpiry, userId, deviceId]);
+      } else {
+        await pool.query('UPDATE users SET refresh_token_expires_at=$1 WHERE id=$2', [slidingExpiry, userId]);
+      }
+    } catch (e: any) { console.error('[auto-login sliding expiry]', e.message); }
+
     const perms = isAdminUser ? await getDevicePerms(user.id, deviceId) : { isAuthority: false, permissions: [], roles: [] };
     const isAuthority = perms.isAuthority;
     const permissions = perms.permissions;
