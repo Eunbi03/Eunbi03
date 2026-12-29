@@ -94,6 +94,8 @@ export async function login({ username, password, deviceId, deviceName, managerN
 }
 // 승인요청 화면용: 권한 팀 선택 목록(로그인 전, 인증 불필요)
 export const getPublicTeams = () => request("/auth/teams", { auth: false });
+// 앱 버전 정보(무인증): 권장 업데이트 팝업용
+export const getAppVersionInfo = () => request("/app-version", { auth: false });
 export async function tryAutoLogin({ deviceId }) {
   const userId = getStoredUserId(); const refreshToken = getStoredRefreshToken();
   if (!userId || !refreshToken) return null;

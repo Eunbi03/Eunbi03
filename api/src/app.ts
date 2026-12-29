@@ -52,6 +52,20 @@ app.use('/api/auth/login', rateLimit({ windowMs: 60_000, max: 30, standardHeader
 
 app.get('/health', (req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
 
+// 앱 버전 공지(무인증): 구버전 네이티브 앱에 '권장 업데이트' 팝업을 띄우기 위한 정보.
+//  - latestAndroid/latestIos: 이 값보다 설치 버전이 낮으면 앱이 권장 업데이트 팝업을 표시.
+//  - 값은 .env로 조정(코드 재배포 없이 버전만 올려 공지 가능). 미설정(0)이면 팝업 없음.
+app.get('/api/app-version', (_req, res) => {
+  const latestAndroid = parseInt(process.env.APP_LATEST_VERSION_ANDROID || process.env.APP_LATEST_VERSION || '0', 10) || 0;
+  const latestIos = parseInt(process.env.APP_LATEST_VERSION_IOS || process.env.APP_LATEST_VERSION || '0', 10) || 0;
+  res.json({
+    latestAndroid,
+    latestIos,
+    androidUrl: process.env.APP_STORE_URL_ANDROID || 'samsungapps://ProductDetail/com.kpride.timecard',
+    iosUrl: process.env.APP_STORE_URL_IOS || '',
+  });
+});
+
 app.use('/api/auth', authRoutes);
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/random-check', randomCheckRoutes);
