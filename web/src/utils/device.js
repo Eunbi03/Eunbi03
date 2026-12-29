@@ -18,9 +18,47 @@ function deviceRaw() {
   ].join("|");
 }
 
-// 기기 식별자는 최초 1회만 지문으로 계산해 저장하고, 이후로는 저장값을 그대로 재사용한다.
+// 무작위 32자리 hex (지문 미사용 — 크롬 업데이트/확대·축소에도 불변).
+function genRandomId() {
+  try {
+    const a = new Uint8Array(16);
+    crypto.getRandomValues(a);
+    return Array.from(a).map((b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return "r" + Date.now().toString(16) + Math.random().toString(16).slice(2, 12);
+  }
+}
+
+// 기기 식별자는 최초 1회만 계산해 저장하고, 이후로는 저장값을 그대로 재사용한다.
 // (WebView/OS 자동 업데이트로 userAgent가 바뀌어도 기기가 바뀌지 않도록 — DEVICE_MISMATCH 재발 방지)
+//
+// 관리자 페이지(admin.html)는 '현재값 동결' 방식:
+//   - 지문으로 계산하지 않고, 최초 1회 식별자를 'att::adminDeviceId'에 저장해 영구 고정한다.
+//   - 마이그레이션 안전: 이미 쓰던 att::deviceId(등록값)가 있으면 그 값을 그대로 승계하므로
+//     기존 관리자는 재로그인이 필요 없다. 비어 있으면 기존과 동일한 지문값을 1회 승계(여전히 일치),
+//     그래도 없으면 무작위로 발급한다. 한 번 저장된 뒤에는 크롬 업데이트/확대·축소에도 바뀌지 않는다.
+// 근로자 페이지(index.html)는 기존 지문 방식을 그대로 유지한다(동작 변경 없음).
 export async function getDeviceId() {
+  const isAdmin = typeof window !== "undefined" && window.location &&
+    window.location.pathname.includes("admin");
+
+  if (isAdmin) {
+    try {
+      const stored = localStorage.getItem("att::adminDeviceId");
+      if (stored) return stored;
+    } catch { /* 무시 */ }
+    let seed = null;
+    try { seed = localStorage.getItem("att::deviceId"); } catch { /* 무시 */ }
+    if (!seed) {
+      try { seed = (await sha256("att::device::" + deviceRaw())).slice(0, 32); } catch { /* 무시 */ }
+    }
+    const id = seed || genRandomId();
+    try { localStorage.setItem("att::adminDeviceId", id); } catch { /* 무시 */ }
+    // 승계 근거 보존: att::deviceId가 비어 있었다면 같은 값으로 채워 둔다.
+    try { if (!localStorage.getItem("att::deviceId")) localStorage.setItem("att::deviceId", id); } catch { /* 무시 */ }
+    return id;
+  }
+
   try {
     const stored = localStorage.getItem("att::deviceId");
     if (stored) return stored;
