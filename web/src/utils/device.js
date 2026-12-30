@@ -118,7 +118,7 @@ export async function startLocationWatch(autoStopAtMs = null) {
   try {
     _watchId = await Geolocation.watchPosition(
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
-      (p) => { if (p) _lastPos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) }; }
+      (p) => { if (p) _lastPos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), t: Date.now() }; }
     );
   } catch { /* 무시 */ }
 }
@@ -145,23 +145,29 @@ export async function checkLocationPermission() {
 export async function getLocation(opts = {}) {
   const desiredAccuracy = opts.desiredAccuracy ?? 500; // m — 이 이내면 즉시 사용
   const maxWaitMs = opts.maxWaitMs ?? 6000;
+  const maxAgeMs = opts.maxAgeMs ?? 30000; // 이보다 오래된 캐시 위치는 신뢰하지 않고 새로 측정
   await ensurePermission();
 
-  // 이미 상시 감지(watch)로 충분히 정확한 위치가 있으면 바로 사용
-  let best = _lastPos ? { ..._lastPos } : null;
+  // 상시 감지(watch) 캐시는 '충분히 최신(maxAgeMs 이내)'일 때만 사용.
+  //  (운전 중 급히 들어와 출근을 찍으면 이전 위치가 남아 '멀리서 찍음'으로 오인되는 문제 방지)
+  const now = Date.now();
+  let best = (_lastPos && now - (_lastPos.t || 0) <= maxAgeMs) ? { ..._lastPos } : null;
   if (best && best.acc <= desiredAccuracy) return best;
 
   const start = Date.now();
   while (Date.now() - start < maxWaitMs) {
     try {
-      const p = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 });
-      const loc = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) };
+      // maximumAge: 0 → OS 캐시가 아닌 '지금 위치'를 강제로 측정
+      const p = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 8000, maximumAge: 0 });
+      const loc = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), t: Date.now() };
       if (!best || loc.acc < best.acc) best = loc;
       if (loc.acc <= desiredAccuracy) return loc; // 기준 충족 → 즉시 반환
     } catch { /* 실패 시 잠시 후 재시도 */ }
     await new Promise((r) => setTimeout(r, 800));
   }
-  return best; // 최선의 위치(없으면 null)
+  // 새 위치를 끝내 못 잡았으면(신호 없음 등) 최후수단으로 오래된 캐시라도 반환 → 출근 자체가 막히는 것 방지
+  if (!best && _lastPos) best = { ..._lastPos };
+  return best;
 }
 
 export const locText = (loc) => (loc ? `${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}` : "위치 없음");
