@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { C, S } from "../styles.js";
 import { fmtTime, fmtDur } from "../utils/format.js";
 import { getLocation, startLocationWatch, stopLocationWatch, checkLocationPermission } from "../utils/device.js";
@@ -119,21 +119,30 @@ export default function Employee({ user, onLogout }) {
 
   useRandomCheckPolling(isCheckedIn && !isCheckedOut, () => load(true));
 
+  // 동시에 여러 load가 겹칠 때(마운트·복귀·폴링·액션) '가장 최근에 시작된' 응답만 반영한다.
+  //  (느린 옛 응답이 최신 상태를 덮어써 '출근했는데 버튼이 되돌아가는' 문제 방지)
+  const loadSeq = useRef(0);
+  const lastRefresh = useRef(0);
+  // 성공하면 true, 실패하면 false를 돌려준다 → 액션 후 '거짓 성공' 토스트 방지에 사용.
   const load = async (silent = false) => {
     if (!silent) setLoading(true);
+    const seq = ++loadSeq.current;
     try {
       const [t, w] = await Promise.all([api.getAttendanceToday(), api.getWeeklySummary()]);
+      if (seq !== loadSeq.current) return true; // 더 최신 load가 시작됨 → 이 결과는 버림
       setToday(t.record || null);
       if (t.schedule) setSchedule(t.schedule);
       setDayMeta({ irregularWorker: !!t.irregularWorker, isWorkday: t.isWorkday !== false, flexSchedule: !!t.flexSchedule });
       setWeekly(w);
       api.getApproverStatus().then((s) => setApprover({ isApprover: !!s.isApprover, pendingCount: s.pendingCount || 0 })).catch(() => {});
       setErr("");   // 성공 시 이전 네트워크 오류 안내 제거
+      return true;
     } catch (e) {
       // 백그라운드 자동 새로고침(silent)·폴링 실패는 사용자에게 표시하지 않는다
       // (이동/외근 중 일시적 신호 끊김으로 'Failed to fetch'가 계속 남는 문제 방지).
       // 사용자가 직접 누른 동작의 실패만 에러로 보여준다.
       if (!silent) setErr(e.message);
+      return false;
     }
     finally { if (!silent) setLoading(false); }
   };
@@ -147,7 +156,13 @@ export default function Employee({ user, onLogout }) {
   // 앱이 백그라운드에서 포그라운드로 돌아오거나(알림 탭 등) 탭이 다시 보이면 오늘 근태를 다시 불러온다.
   // (iOS는 복귀 시 웹뷰 상태를 유지해 날짜가 바뀌어도 어제 화면이 남는 문제를 방지)
   useEffect(() => {
-    const refresh = () => { if (document.visibilityState === "visible") load(true); };
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastRefresh.current < 1500) return; // 복귀 시 focus+visibilitychange 중복 호출 방지(발열·낭비 감소)
+      lastRefresh.current = now;
+      load(true);
+    };
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("focus", refresh);
     return () => {
@@ -207,8 +222,8 @@ export default function Employee({ user, onLogout }) {
       if (!loc) { setErr("위치를 가져올 수 없습니다. GPS를 확인해주세요."); return; }
       await api.checkIn(loc);
       setGpsBanner(false);
-      await load(true);
-      setMsg("출근이 완료되었습니다!");
+      const ok = await load(true);
+      setMsg(ok ? "출근이 완료되었습니다!" : "출근 처리됐어요. 화면이 안 바뀌면 아래로 당겨 새로고침 해주세요.");
     } catch (e) { setErr(e.message); }
     finally { setBusy(false); }
   };
@@ -220,8 +235,8 @@ export default function Employee({ user, onLogout }) {
     try {
       const loc = await getLocation();  // 복귀 위치 (출근 근무지 기준 거리계산용)
       await api.endOuting(activeOuting.id, loc ? { lat: loc.lat, lng: loc.lng } : undefined);
-      await load(true);
-      setMsg("복귀 처리되었습니다.");
+      const ok = await load(true);
+      setMsg(ok ? "복귀 처리되었습니다." : "복귀 처리됐어요. 화면이 안 바뀌면 새로고침 해주세요.");
     } catch (e) { setErr(e.message); }
     finally { setBusy(false); }
   };
@@ -232,8 +247,8 @@ export default function Employee({ user, onLogout }) {
     try {
       await api.saveWorkNote({ workNoteToday: noteDraft });
       setNoteEditing(false);
-      await load(true);
-      setMsg("근무노트가 저장되었습니다.");
+      const ok = await load(true);
+      setMsg(ok ? "근무노트가 저장되었습니다." : "저장됐어요. 화면이 안 바뀌면 새로고침 해주세요.");
     } catch (e) { setErr(e.message); }
     finally { setNoteBusy(false); }
   };
@@ -290,7 +305,7 @@ export default function Employee({ user, onLogout }) {
   );
   if (view === "out") return chrome(
     <div style={{ padding: "16px 16px 40px", maxWidth: 500, margin: "0 auto" }}>
-      <OutForm workplaceName={schedule.workplaceName} checkInPlace={today?.checkIn?.place || null} initialNote={today?.noteToday || ""} outings={outings} activeOuting={activeOuting} onClose={() => setView("main")} onDone={() => { setView("main"); load(true); setShowCheckoutSplash(true); }} />
+      <OutForm workplaceName={schedule.workplaceName} checkInPlace={today?.checkIn?.place || null} initialNote={today?.noteToday || ""} outings={outings} activeOuting={activeOuting} onClose={() => setView("main")} onDone={async () => { setView("main"); setShowCheckoutSplash(true); const ok = await load(true); if (!ok) setErr("퇴근 처리됐어요. 화면이 안 바뀌면 새로고침 해주세요."); }} />
     </div>
   );
   if (view === "history") return chrome(<HistoryView onBack={() => setView("main")} />);
