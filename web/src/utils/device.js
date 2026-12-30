@@ -91,6 +91,7 @@ import { Geolocation } from "@capacitor/geolocation";
 let _watchId = null;
 let _lastPos = null;
 let _autoStopTimer = null;
+let _watchStarting = false; // watch 등록이 진행 중인지(동기 가드) — 중복 등록·누수 방지
 
 // 위치 권한이 없으면 요청한다.
 async function ensurePermission() {
@@ -113,17 +114,25 @@ export async function startLocationWatch(autoStopAtMs = null) {
     // 이미 지난 시각이면(예: 기본 퇴근+2시간 이후 출근) 즉시 종료하지 않고 그냥 감지를 유지
     if (delay > 0) _autoStopTimer = setTimeout(() => { stopLocationWatch(); }, delay);
   }
-  if (_watchId !== null) return; // 이미 감지 중이면 타이머만 갱신
+  // 이미 감지 중이거나 '시작하는 중'이면 watch를 중복 등록하지 않는다.
+  //  (await 전에 동기 플래그를 세워, 같은 틱에 두 번 호출돼도 watch가 하나만 생기게 — 누수 방지)
+  if (_watchId !== null || _watchStarting) return;
+  _watchStarting = true;
   await ensurePermission();
   try {
-    _watchId = await Geolocation.watchPosition(
+    const id = await Geolocation.watchPosition(
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
       (p) => { if (p) _lastPos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), t: Date.now() }; }
     );
+    // 등록 도중 stopLocationWatch가 불렸으면(_watchStarting=false) 방금 만든 watch를 즉시 정리한다.
+    if (!_watchStarting) { try { await Geolocation.clearWatch({ id }); } catch { /* 무시 */ } return; }
+    _watchId = id;
   } catch { /* 무시 */ }
+  finally { _watchStarting = false; }
 }
 
 export async function stopLocationWatch() {
+  _watchStarting = false; // 시작 중이던 watch도 정리되도록 신호
   if (_autoStopTimer !== null) { clearTimeout(_autoStopTimer); _autoStopTimer = null; }
   if (_watchId !== null) {
     try { await Geolocation.clearWatch({ id: _watchId }); } catch { /* 무시 */ }

@@ -117,7 +117,10 @@ export default function Login({ onLogin, mode = "worker", extraError = "" }) {
       if (e.status === 403 && !isLocked) setServerNote(msg);
       if (typeof rem === "number") setFailCount(Math.max(1, 5 - rem));
       else if (isLocked) setFailCount(5);
-      else setFailCount((c) => c + 1);
+      // 진짜 자격 증명 오류(401)만 실패로 카운트한다.
+      //  403(기기 불일치/승인 대기)이나 네트워크 오류는 계정 잠금과 무관하므로 세지 않음
+      //  (잠기지도 않았는데 '인사팀 문의' 잠금 메시지가 뜨던 문제 방지).
+      else if (e.status === 401) setFailCount((c) => c + 1);
     } finally {
       setBusy(false);
     }
