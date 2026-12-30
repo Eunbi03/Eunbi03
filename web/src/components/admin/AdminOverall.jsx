@@ -128,6 +128,9 @@ export default function AdminOverall({ filters, onDirectActive }) {
   const removeSelected = (id) => setSelected((s) => s.filter((x) => x.id !== id));
 
   const [downloading, setDownloading] = useState(false);
+  const [dlModal, setDlModal] = useState(false);   // 다운로드 옵션 모달
+  const [dlNote, setDlNote] = useState(false);     // 근무노트 포함
+  const [dlCount, setDlCount] = useState(false);   // 누락 카운팅 포함
   const handleDownload = async () => {
     setDownloading(true);
     try {
@@ -136,7 +139,8 @@ export default function AdminOverall({ filters, onDirectActive }) {
       else { if (filters.corp) params.corp = filters.corp; if (filters.division) params.division = filters.division; if (filters.team) params.team = filters.team; if (filters.position) params.position = filters.position; }
       const d = await api.getMonthlyOverview(params);
       if (!d?.workers?.length) { alert("다운로드할 근로자이 없습니다."); return; }
-      await downloadAttendanceRegister(d);
+      await downloadAttendanceRegister(d, { includeNote: dlNote, includeCount: dlCount });
+      setDlModal(false);
     } catch (e) { alert("다운로드 실패: " + e.message); }
     finally { setDownloading(false); }
   };
@@ -180,9 +184,36 @@ export default function AdminOverall({ filters, onDirectActive }) {
           )}
         </div>
 
-        <button onClick={handleDownload} disabled={downloading}
+        <button onClick={() => setDlModal(true)} disabled={downloading}
           style={{ border: "none", borderRadius: 8, padding: "9px 18px", fontSize: 14, fontWeight: 700, background: COL.blue, color: "#fff", cursor: "pointer", opacity: downloading ? 0.6 : 1 }}>{downloading ? "생성 중…" : "다운로드"}</button>
       </div>
+
+      {/* 다운로드 양식 선택 모달 */}
+      {dlModal && (
+        <div onClick={() => !downloading && setDlModal(false)}
+          style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+          <div onClick={(e) => e.stopPropagation()}
+            style={{ width: "100%", maxWidth: 340, background: "#fff", borderRadius: 14, padding: "22px 20px 16px", boxShadow: "0 12px 40px rgba(0,0,0,0.25)" }}>
+            <div style={{ fontSize: 16, fontWeight: 800, color: COL.black, marginBottom: 4 }}>근태관리대장 다운로드</div>
+            <div style={{ fontSize: 13, color: COL.gray, marginBottom: 14 }}>{ym.year}년 {ym.month}월</div>
+            <label style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", cursor: "pointer", fontSize: 15, color: COL.black }}>
+              <input type="checkbox" checked={dlNote} onChange={(e) => setDlNote(e.target.checked)} style={{ width: 18, height: 18 }} />
+              근무노트 포함 <span style={{ color: COL.gray, fontSize: 12 }}>(근무노트·외근)</span>
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", cursor: "pointer", fontSize: 15, color: COL.black }}>
+              <input type="checkbox" checked={dlCount} onChange={(e) => setDlCount(e.target.checked)} style={{ width: 18, height: 18 }} />
+              누락 카운팅 포함 <span style={{ color: COL.gray, fontSize: 12 }}>(지각·퇴근누락·노트누락)</span>
+            </label>
+            <div style={{ fontSize: 12, color: COL.gray, margin: "6px 0 16px" }}>아무것도 선택하지 않으면 기본 보고양식으로 받습니다.</div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button onClick={() => setDlModal(false)} disabled={downloading}
+                style={{ flex: 1, padding: "11px 0", borderRadius: 9, border: "1px solid #ddd", background: "#f5f5f5", color: COL.black, fontSize: 15, fontWeight: 600, cursor: "pointer" }}>취소</button>
+              <button onClick={handleDownload} disabled={downloading}
+                style={{ flex: 1, padding: "11px 0", borderRadius: 9, border: "none", background: COL.blue, color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer", opacity: downloading ? 0.6 : 1 }}>{downloading ? "생성 중…" : "다운로드"}</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 동명이인 팝업 */}
       {popup && (

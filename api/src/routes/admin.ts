@@ -2405,10 +2405,24 @@ router.get('/monthly-overview', async (req: Request, res: Response): Promise<voi
   const dowOf = (d: number) => new Date(Date.UTC(year, month - 1, d, 12)).getUTCDay(); // 0=일,6=토
   const hhmm = (t: any) => (t ? new Date(t).toLocaleTimeString('en-GB', { timeZone: 'Asia/Seoul', hour12: false }).slice(0, 5) : null);
 
+  // 다운로드(근무노트 포함 양식)용: 이 달 외근 기록을 user|date 로 모은다. (full일 때만)
+  const outByUserDate: Record<string, any[]> = {};
+  if (full && ids.length) {
+    const { rows: outs } = await pool.query(
+      `SELECT o.user_id, ar.date::text AS date, o.start_time, o.destination
+       FROM outing_records o JOIN attendance_records ar ON ar.id = o.attendance_record_id
+       WHERE o.user_id = ANY($1) AND ar.date >= $2 AND ar.date <= $3
+       ORDER BY o.start_time`,
+      [ids, fromDate, toDate]
+    );
+    for (const o of outs) (outByUserDate[`${o.user_id}|${o.date}`] ||= []).push(o);
+  }
+
   const dayTotals: number[] = Array(daysInMonth + 1).fill(0); // index 1..daysInMonth
 
   const workers = pageWorkers.map((w: any) => {
     let workedDays = 0, lateMissing = 0, noteMissing = 0, leaveCount = 0, clockCount = 0;
+    let lateDays = 0, missingOutDays = 0; // 엑셀 카운팅 양식용: 지각/퇴근누락 개별 집계
     const days: any[] = [];
     for (let d = 1; d <= daysInMonth; d++) {
       const dateStr = `${year}-${mm}-${String(d).padStart(2, '0')}`;
@@ -2451,6 +2465,9 @@ router.get('/monthly-overview', async (req: Request, res: Response): Promise<voi
         if (missingOut && notToday) lateMissing++;
         else if (late) lateMissing++;
         if (noteMiss && notToday) noteMissing++;
+        // 엑셀 카운팅 양식용: 지각/퇴근누락을 독립적으로 집계(오늘 제외)
+        if (late && notToday) lateDays++;
+        if (missingOut && notToday) missingOutDays++;
       }
 
       const bothMissing = !hasIn && !hasOutRec && !r?.work_note_today && !r?.daily_report; // 출퇴근·노트 모두 없음 → 'X'
@@ -2463,6 +2480,9 @@ router.get('/monthly-overview', async (req: Request, res: Response): Promise<voi
         checkOutPlace: r?.work_note_out || r?.check_out_place || null,
         late, missingIn, missingOut, noteMiss, bothMissing,
         leave: lt || undefined,
+        // 근무노트 포함 양식용: 노트 본문 + 외근 기록(시작시각·목적지)
+        noteToday: r?.work_note_today || r?.daily_report || null,
+        outings: (outByUserDate[`${w.id}|${dateStr}`] || []).map((o: any) => ({ start: hhmm(o.start_time), dest: o.destination || '' })),
       });
     }
     return {
@@ -2471,6 +2491,7 @@ router.get('/monthly-overview', async (req: Request, res: Response): Promise<voi
       irregularWorker: w.irregular_worker,
       days,
       workedDays, lateMissing, noteMissing, leaveCount, clockCount,
+      lateDays, missingOutDays,
       over: (lateMissing + noteMissing) >= 5,
     };
   });
