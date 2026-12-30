@@ -546,7 +546,7 @@ router.get('/monthly-summary', requireAuth, async (req: Request, res: Response):
   const flex = !!muRows[0]?.flex_schedule;
   const monthStart = today.slice(0, 7) + '-01';
   const { rows } = await pool.query(
-    `SELECT date::text AS date, work_minutes, status, leave_type, check_in_time, work_note_today, daily_report FROM attendance_records
+    `SELECT date::text AS date, work_minutes, status, leave_type, check_in_time, check_out_time, work_note_today, daily_report FROM attendance_records
      WHERE user_id=$1 AND date>=$2 AND date<=$3`,
     [req.user.userId, monthStart, today]
   );
