@@ -585,7 +585,7 @@ function HistoryView({ onBack }) {
     else if (status === "조퇴") badges.push({ text: "조퇴", color: W.red, bg: W.redBg });
     else if (status === "지각조퇴") badges.push({ text: "지각·조퇴", color: W.red, bg: W.redBg });
     if (ltN) badges.push({ text: "노트인정", color: W.blue, bg: "#dce9f0" });
-    const noOut = !checkOut && !ltCO && (r.checkIn || ltCI);
+    const noOut = !checkOut && !ltCO && (r.checkIn || ltCI) && r.date !== todayKST();
     if (noOut) badges.push({ text: "퇴근누락", color: W.red, bg: W.redBg });
     return badges;
   };
