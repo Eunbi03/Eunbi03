@@ -75,6 +75,11 @@ export default function OutForm({ onClose, onDone, workplaceName, checkInPlace =
   const pickOut = (p) => { setWorkNoteOut(p.name); setWorkNoteOutId(p.id); setOutTouched(true); setShowOutList(false); };
 
   const submit = async () => {
+    // 출근지·퇴근지는 필수 — 둘 중 하나라도 비어 있으면 퇴근 불가(반드시 작성).
+    if (!workNoteIn.trim() || !workNoteOut.trim()) {
+      setErr("출근지와 퇴근지를 모두 입력해주세요.");
+      return;
+    }
     // 외근 깜빡 방지: 출근≠퇴근인데 오늘 외근 기록 없음 + 외근칸 비어있음 → 차단
     if (workNoteIn.trim() !== workNoteOut.trim() && outings.length === 0 && !workNoteField.trim()) {
       setWarn(true); return;
