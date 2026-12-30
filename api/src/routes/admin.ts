@@ -831,9 +831,10 @@ router.get('/overview', async (req: Request, res: Response): Promise<void> => {
       const k = classifyDay(recByDate[day], !!w.note_exempt);
       if (k.isLeave) continue;
       if (!k.present) continue; // 근무일 미출근 → 집계 제외(중립 '미출근')
-      if (k.missingOut) missingOut++;
+      const notToday = day !== today; // 오늘은 아직 근무 중 → 퇴근·노트 누락은 집계 제외(지각은 당일 집계)
+      if (k.missingOut && notToday) missingOut++;
       else if (k.isLate) lateCount++;
-      if (k.missingNote) missingNote++;
+      if (k.missingNote && notToday) missingNote++;
     }
     // 비근무일이라도 실제 출근했거나 관리자가 무엇이든 인정한 날은 근무일로 취급해 KPI 반영
     for (const r of recs) {
@@ -842,9 +843,10 @@ router.get('/overview', async (req: Request, res: Response): Promise<void> => {
       const k = classifyDay(r, !!w.note_exempt);
       if (k.isLeave) continue;
       if (!k.present) continue; // 근무일 미출근 → 집계 제외(중립 '미출근')
-      if (k.missingOut) missingOut++;
+      const notToday = r.date !== today; // 오늘은 집계 제외(표시만)
+      if (k.missingOut && notToday) missingOut++;
       else if (k.isLate) lateCount++;
-      if (k.missingNote) missingNote++;
+      if (k.missingNote && notToday) missingNote++;
     }
     const score = lateCount + missingOut + missingNote;
     return { ...w, lateCount, missingIn, missingOut, missingNote, score };
@@ -954,6 +956,7 @@ router.get('/individual-report', async (req: Request, res: Response): Promise<vo
   for (const rc of randomChecks) (rcByDate[rc.date] ||= []).push(rc);
 
   let lateCount = 0, missingIn = 0, missingOut = 0, missingNote = 0;
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }); // 오늘은 집계 제외용
 
   // 기간 내 모든 달력 날짜(주말·공휴일 포함)를 표시한다.
   const allDays: string[] = [];
@@ -989,9 +992,10 @@ router.get('/individual-report', async (req: Request, res: Response): Promise<vo
     const hasIn = Boolean(r.check_in_time);
 
     if (treatWorkday || hasIn) {
-      if (k.missingOut)  missingOut++;
+      const notToday = day !== today; // 오늘은 퇴근·노트 누락을 집계하지 않음(표시는 유지). 지각은 당일 집계.
+      if (k.missingOut && notToday)  missingOut++;
       else if (k.isLate) lateCount++;
-      if (k.missingNote) missingNote++;
+      if (k.missingNote && notToday) missingNote++;
     }
 
     return {
@@ -1082,6 +1086,7 @@ router.get('/report-scores', async (req: Request, res: Response): Promise<void> 
     }
   }
 
+  const scoreToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }); // 오늘은 집계 제외용
   const scores: Record<string, any> = {};
   for (const uid of ids) {
     let lateCount = 0, missingIn = 0, missingOut = 0, missingNote = 0;
@@ -1094,9 +1099,10 @@ router.get('/report-scores', async (req: Request, res: Response): Promise<void> 
       if (k.isLeave) continue;
       if (!k.present) continue; // 근무일 미출근 → 집계 제외(중립 '미출근')
       if (treatWorkday || Boolean(r?.check_in_time)) {
-        if (k.missingOut) missingOut++;
+        const notToday = day !== scoreToday; // 오늘은 집계 제외(지각은 당일 집계)
+        if (k.missingOut && notToday) missingOut++;
         else if (k.isLate) lateCount++;
-        if (k.missingNote) missingNote++;
+        if (k.missingNote && notToday) missingNote++;
       }
     }
     scores[uid] = { lateCount, missingIn, missingOut, missingNote, score: lateCount + missingOut + missingNote };
@@ -2439,10 +2445,12 @@ router.get('/monthly-overview', async (req: Request, res: Response): Promise<voi
       if (present) workedDays++;
       // 근무일 미출근은 더 이상 누락 집계에 넣지 않음(중립 '미출근'). 출근한 날만 집계.
       // 하루당 최대 1건: 퇴근누락 > 지각 우선순위 (지각+퇴근누락은 퇴근누락으로 1건)
+      // 오늘은 아직 근무 중 → 퇴근·노트 누락은 집계에서 제외(아래 days 표시는 유지). 지각은 당일 집계.
+      const notToday = dateStr !== todayStr;
       if (present) {
-        if (missingOut) lateMissing++;
+        if (missingOut && notToday) lateMissing++;
         else if (late) lateMissing++;
-        if (noteMiss) noteMissing++;
+        if (noteMiss && notToday) noteMissing++;
       }
 
       const bothMissing = !hasIn && !hasOutRec && !r?.work_note_today && !r?.daily_report; // 출퇴근·노트 모두 없음 → 'X'

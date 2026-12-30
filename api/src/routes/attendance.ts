@@ -525,12 +525,13 @@ router.get('/weekly-summary', requireAuth, async (req: Request, res: Response): 
     totalWorkMinutes += m;
     if (k.isLate) lateDays++;
     if (k.isEarlyLeave) earlyLeaveDays++;
-    if (k.missingOut) missingOut++;
-    if (k.missingNote) missingNote++;
+    // 오늘은 아직 근무 중 → 퇴근·노트 누락은 다음날부터 집계(당일엔 세지도, 표시하지도 않음).
+    if (k.missingOut && !isToday) missingOut++;
+    if (k.missingNote && !isToday) missingNote++;
     return {
       ...base, off: false, present: true, minutesWorked: m,  // 실제 출근일은 비근무일이어도 근무로 표시
       checkInTime: r.check_in_time, checkOutTime: r.check_out_time,
-      late: k.isLate, noOut: k.missingOut, noteMiss: k.missingNote,
+      late: k.isLate, noOut: k.missingOut && !isToday, noteMiss: k.missingNote && !isToday,
     };
   });
 
@@ -570,8 +571,9 @@ router.get('/monthly-summary', requireAuth, async (req: Request, res: Response):
     totalWorkMinutes += r.work_minutes ? Math.round(Number(r.work_minutes)) : 0;
     if (k.isLate) lateDays++;
     if (k.isEarlyLeave) earlyLeaveDays++;
-    if (k.missingOut) missingOut++;
-    if (k.missingNote) missingNote++;
+    // 오늘은 아직 근무 중 → 퇴근·노트 누락은 다음날부터 집계.
+    if (k.missingOut && day !== today) missingOut++;
+    if (k.missingNote && day !== today) missingNote++;
   }
   res.json({ workedDays, leaveDays, lateDays, earlyLeaveDays, missingIn, missingOut, missingNote, totalWorkMinutes });
 });
