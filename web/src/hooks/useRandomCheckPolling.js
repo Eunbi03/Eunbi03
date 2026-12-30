@@ -11,9 +11,10 @@ import { getLocation } from "../utils/device.js";
 export default function useRandomCheckPolling(enabled, onSubmitted) {
   const timerRef = useRef(null);
   const inFlight = useRef(false);
+  const aliveRef = useRef(false); // 폴링이 '활성(근무 중)'인지 — 퇴근 후 잔여 제출 방지
 
   const poll = async () => {
-    if (inFlight.current) return;
+    if (inFlight.current || !aliveRef.current) return;
     let pending;
     try {
       const data = await api.getPendingRandomCheck();
@@ -21,12 +22,13 @@ export default function useRandomCheckPolling(enabled, onSubmitted) {
     } catch {
       return; // 미출근 등 — 조용히 무시
     }
-    if (!pending) return;
+    if (!pending || !aliveRef.current) return; // 조회 도중 퇴근했으면 중단
 
     inFlight.current = true;
     try {
       const loc = await getLocation();
-      if (!loc) return; // 위치 꺼짐/거부 — 제출 안 함, 다음 폴링에서 재시도
+      // 위치 꺼짐/거부, 또는 수집 도중 퇴근(비활성화)됐으면 제출하지 않는다.
+      if (!loc || !aliveRef.current) return;
       await api.submitRandomCheck(pending.id, loc);
       if (onSubmitted) onSubmitted();
     } catch {
@@ -38,8 +40,9 @@ export default function useRandomCheckPolling(enabled, onSubmitted) {
 
   useEffect(() => {
     if (!enabled) return;
+    aliveRef.current = true;
     poll();
     timerRef.current = setInterval(poll, 30_000);
-    return () => clearInterval(timerRef.current);
+    return () => { aliveRef.current = false; clearInterval(timerRef.current); };
   }, [enabled]);
 }

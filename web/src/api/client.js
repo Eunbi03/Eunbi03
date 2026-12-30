@@ -44,8 +44,9 @@ function refreshAccessToken() {
       setAccessToken(data.accessToken);
       return "ok";
     } catch (e) {
-      // 인증 거부(401/403)만 '세션 진짜 만료'로 간주. 네트워크 오류·서버 재배포(5xx) 등은 일시 실패.
-      return (e.status === 401 || e.status === 403) ? "invalid" : "transient";
+      // 인증 거부(401/403)와 잘못된 요청(400, 저장된 userId/토큰 손상)은 '복구 불가'로 간주.
+      //  네트워크 오류·서버 재배포(5xx) 등만 일시 실패로 보고 토큰을 보존한다.
+      return (e.status === 400 || e.status === 401 || e.status === 403) ? "invalid" : "transient";
     }
   })();
   refreshPromise.finally(() => { refreshPromise = null; });
@@ -105,8 +106,9 @@ export async function tryAutoLogin({ deviceId }) {
       const data = await request("/auth/auto-login", { method: "POST", body: { userId, deviceId, refreshToken }, auth: false, retry: false });
       setAccessToken(data.accessToken); return data.user;
     } catch (e) {
-      // 세션이 '진짜로' 무효(401/403)일 때만 저장 토큰 정리 후 로그인 화면으로.
-      if (e.status === 401 || e.status === 403) { setStoredRefreshToken(null); setStoredUserId(null); return null; }
+      // 세션 무효(401/403)이거나 잘못된 요청(400, 저장된 userId/토큰 손상)이면 저장 토큰을 정리하고 로그인 화면으로.
+      //  (400을 '일시 실패'로 오인해 매 실행마다 무한 재시도하며 빠져나오지 못하던 문제 방지)
+      if (e.status === 400 || e.status === 401 || e.status === 403) { setStoredRefreshToken(null); setStoredUserId(null); return null; }
       // 네트워크 오류·서버 재배포(5xx) 등 일시 실패면 토큰 보존하고 잠시 후 재시도.
       if (attempt < 2) await new Promise((r) => setTimeout(r, 1500));
     }
