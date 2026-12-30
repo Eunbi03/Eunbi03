@@ -289,7 +289,7 @@ router.post('/check-out', requireAuth,
         if (wp[0]) {
           coPlace = wp[0].name;
           coDist = haversineDistanceMeters(lat, lng, wp[0].lat, wp[0].lng);
-          coVerified = coDist <= (wp[0].radius_m ?? 500);
+          coVerified = coDist <= (wp[0].radius_m || 300);
         }
       }
     } else {
@@ -309,7 +309,7 @@ router.post('/check-out', requireAuth,
         if (wp[0] && record.check_in_lat != null && record.check_in_lng != null) {
           ciPlace = wp[0].name;
           ciDist = haversineDistanceMeters(record.check_in_lat, record.check_in_lng, wp[0].lat, wp[0].lng);
-          ciVerified = ciDist <= (wp[0].radius_m ?? 500);
+          ciVerified = ciDist <= (wp[0].radius_m || 300);
         }
       }
       await pool.query(
@@ -409,7 +409,7 @@ router.get('/today', requireAuth, async (req: Request, res: Response): Promise<v
     start: flexSchedule ? (flexToday?.start ?? null) : (userRows[0]?.scheduled_start?.slice(0, 5) || '09:00'),
     end: flexSchedule ? (flexToday?.end ?? null) : (userRows[0]?.scheduled_end?.slice(0, 5) || '18:00'),
     workplaceName: userRows[0]?.workplace_name || null,
-    radiusM: userRows[0]?.radius_m ?? 500,
+    radiusM: userRows[0]?.radius_m || 300,
   };
 
   // 알림용: 비정기 근무자 여부 + 오늘이 근무일인지

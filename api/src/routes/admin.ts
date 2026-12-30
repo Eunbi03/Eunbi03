@@ -287,7 +287,7 @@ router.put('/workplaces/:id', requireAdmin, permSettings, async (req: Request, r
   if (!cur) { res.status(404).json({ error: '근무지를 찾을 수 없습니다.' }); return; }
   const clientName = (req.body.clientName !== undefined ? String(req.body.clientName) : (cur.client_name || '')).trim();
   const branchName = (req.body.branchName !== undefined ? String(req.body.branchName) : (cur.branch_name || '')).trim();
-  const radiusM = req.body.radiusM !== undefined ? (parseInt(req.body.radiusM, 10) || 500) : cur.radius_m;
+  const radiusM = req.body.radiusM !== undefined ? (parseInt(req.body.radiusM, 10) || 300) : cur.radius_m;
   const { lat, lng, address, postalCode, detailAddress } = req.body;
   const name = wpFullName(clientName, branchName);
   // 중복 검사는 '이름/주소가 실제로 바뀐 경우'에만. (반경만 수정 등은 기존 값이 다른 근무지와
