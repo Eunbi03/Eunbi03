@@ -738,6 +738,35 @@ router.delete('/workers/:id', permStaff, async (req: Request, res: Response): Pr
   res.json({ success: true });
 });
 
+// ── 미사용자 관리 (설정 권한/권한자) ───────────────────────────────
+// 7일 초과(= 8일 이상) 타임카드 미접속 근로자. 재접속하면 last_active_at이 갱신돼 목록에서 사라진다.
+router.get('/inactive-users', permSettings, async (req: Request, res: Response): Promise<void> => {
+  const params: any[] = [];
+  const conds = ["u.is_active=TRUE", "u.role='worker'", "COALESCE(u.last_active_at, u.created_at) < now() - interval '7 days'"];
+  conds.push(scopeClause(req, 'u', params));
+  const { rows } = await pool.query(
+    `SELECT u.id, u.name, u.position, u.corp, u.division, u.team,
+            COALESCE(u.last_active_at, u.created_at) AS last_active_at,
+            GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (now() - COALESCE(u.last_active_at, u.created_at))) / 86400))::int AS days_inactive
+       FROM users u
+      WHERE ${conds.join(' AND ')}
+      ORDER BY u.corp NULLS LAST, u.division NULLS LAST, u.team NULLS LAST, u.name`,
+    params
+  );
+  res.json({ users: rows });
+});
+
+router.delete('/inactive-users/:id', permSettings, async (req: Request, res: Response): Promise<void> => {
+  if (!(await assertWorkerInScope(req, res, req.params.id))) return;
+  const { rows } = await pool.query(
+    "UPDATE users SET is_active=FALSE, deactivated_at=now() WHERE id=$1 AND role='worker' AND is_active=TRUE RETURNING name",
+    [req.params.id]
+  );
+  if (!rows[0]) { res.status(404).json({ error: '근로자를 찾을 수 없습니다.' }); return; }
+  await logAudit(req, '삭제', '근로자', rows[0].name, '(미사용자 관리)장기 미접속 삭제');
+  res.json({ success: true });
+});
+
 router.put('/workers/:id/reset-password', requireAdmin, permStaff, async (req: Request, res: Response): Promise<void> => {
   const { newPassword } = req.body;
   const { rows: users } = await pool.query('SELECT id, name, phone, role, is_locked FROM users WHERE id=$1 AND is_active=TRUE', [req.params.id]);

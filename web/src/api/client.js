@@ -196,6 +196,9 @@ export const unlockUser = (id) => request(`/admin/users/${id}/unlock`, { method:
 
 /* 관리자 — 현황/리포트 */
 export const getIndividualReport = (params = {}) => { const qs = new URLSearchParams(params).toString(); return request(`/admin/individual-report${qs ? `?${qs}` : ""}`); };
+// 미사용자 관리(설정 권한/권한자)
+export const getInactiveUsers = () => request("/admin/inactive-users");
+export const deleteInactiveUser = (id) => request(`/admin/inactive-users/${id}`, { method: "DELETE" });
 export const getMonthlyOverview = (params = {}) => { const qs = new URLSearchParams(params).toString(); return request(`/admin/monthly-overview${qs ? `?${qs}` : ""}`); };
 export const searchWorkers = (name) => request(`/admin/worker-search?name=${encodeURIComponent(name)}`);
 export const checkWorkerAccess = (name) => request(`/admin/worker-access-check?name=${encodeURIComponent(name)}`);

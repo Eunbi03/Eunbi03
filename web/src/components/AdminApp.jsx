@@ -8,6 +8,7 @@ import AdminSettings from "./admin/AdminSettings.jsx";
 import AdminLog from "./admin/AdminLog.jsx";
 import AdminMessage from "./admin/AdminMessage.jsx";
 import AdminApprovals from "./admin/AdminApprovals.jsx";
+import AdminInactive from "./admin/AdminInactive.jsx";
 import * as api from "../api/client.js";
 
 const BASE_TABS = [
@@ -50,12 +51,18 @@ export default function AdminApp({ user }) {
   const canMsg = isAuthority || (!(perm.roles || []).includes("general") && (perm.permissions || []).includes("staff"));
   // 연장근무 승인 관리: 팀장·본부장 또는 권한자
   const canApprove = isAuthority || (perm.roles || []).includes("director") || (perm.roles || []).includes("teamlead");
-  // 탭 구성: 개별 리포트 오른쪽에 '승인 관리'(팀장·본부장), 맨 끝 '로그'(권한자)
+  // 미사용자 관리: 설정 권한 보유자(인사 역할 + settings 권한) 또는 권한자 (hasPerm('settings')와 동일)
+  const canInactive = isAuthority || ((perm.roles || []).includes("hr") && (perm.permissions || []).includes("settings"));
+  // 탭 구성: 개별 리포트 오른쪽에 '승인 관리'(팀장·본부장), 설정 앞에 '미사용자 관리'(설정 권한), 맨 끝 '로그'(권한자)
   const TABS = (() => {
     const arr = [...BASE_TABS];
     if (canApprove) {
       const i = arr.findIndex((t) => t.key === "individual");
       arr.splice(i + 1, 0, { key: "approvals", label: "승인 관리" });
+    }
+    if (canInactive) {
+      const si = arr.findIndex((t) => t.key === "settings");
+      arr.splice(si, 0, { key: "inactive", label: "미사용자 관리" });
     }
     if (isAuthority) arr.push({ key: "log", label: "로그" });
     return arr;
@@ -166,6 +173,7 @@ export default function AdminApp({ user }) {
       {tab === "staff"      && <AdminStaff      key={`staff-${reloadNonce}`}      filters={filters} currentUser={effUser} />}
       {tab === "individual" && <AdminIndividual key={`individual-${reloadNonce}`} filters={filters} currentUser={effUser} />}
       {tab === "approvals"  && <AdminApprovals  key={`approvals-${reloadNonce}`}  currentUser={effUser} />}
+      {tab === "inactive"   && <AdminInactive   key={`inactive-${reloadNonce}`}   filters={filters} currentUser={effUser} />}
       {tab === "settings"   && <AdminSettings   key={`settings-${reloadNonce}`}   currentUser={effUser} />}
       {tab === "log"        && <AdminLog        key={`log-${reloadNonce}`} />}
       {tab === "message"    && <AdminMessage    key={`message-${reloadNonce}`}    filters={filters} currentUser={effUser} />}
