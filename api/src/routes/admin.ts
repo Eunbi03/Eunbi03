@@ -2493,7 +2493,7 @@ router.get('/monthly-overview', async (req: Request, res: Response): Promise<voi
       days,
       workedDays, lateMissing, noteMissing, leaveCount, clockCount,
       lateDays, missingOutDays,
-      over: (lateMissing + noteMissing) >= 5,
+      over: (lateMissing + noteMissing) >= 1, // 지각·퇴근누락·노트누락이 1건이라도 있으면 관리대상
     };
   });
 
