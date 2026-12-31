@@ -228,6 +228,18 @@ export default function Employee({ user, onLogout }) {
     finally { setBusy(false); }
   };
 
+  // 재출근 — 당일 퇴근만 취소(출근시각 유지). 서버가 근무노트에 '퇴근하여 재출근'을 자동 기록한다.
+  const recheckIn = async () => {
+    if (!window.confirm("정말 재출근하시겠어요?\n퇴근 기록이 취소되고 다시 근무중 상태가 됩니다.")) return;
+    setBusy(true); setErr(""); setMsg("");
+    try {
+      await api.recheckIn();
+      const ok = await load(true);
+      setMsg(ok ? "재출근 처리되었습니다." : "재출근 처리됐어요. 화면이 안 바뀌면 아래로 당겨 새로고침 해주세요.");
+    } catch (e) { setErr(e.message); }
+    finally { setBusy(false); }
+  };
+
   // 복귀 — 진행 중인 외근을 종료하고, 현재 위치로 '그날 출근했던 근무지' 기준 거리를 기록한다.
   const returnToBase = async () => {
     if (!activeOuting) return;
@@ -373,7 +385,12 @@ export default function Employee({ user, onLogout }) {
 
         {/* 액션 버튼 */}
         {isCheckedOut ? (
-          <div style={{ marginTop: 16, textAlign: "center", fontSize: 13, color: W.sub }}>오늘 퇴근 완료. 수고하셨습니다! 🎉</div>
+          <div style={{ marginTop: 16 }}>
+            <div style={{ textAlign: "center", fontSize: 13, color: W.sub, marginBottom: 12 }}>오늘 퇴근 완료. 수고하셨습니다! 🎉</div>
+            <button style={{ width: "100%", background: W.card, border: `1px solid ${W.border}`, borderRadius: 12, padding: "13px", fontSize: 16, fontWeight: 700, color: W.ink, cursor: "pointer", opacity: busy ? 0.6 : 1 }} onClick={recheckIn} disabled={busy}>
+              {busy ? "처리 중…" : "재출근"}
+            </button>
+          </div>
         ) : !isCheckedIn && today?.leaveType !== "연차" ? (
           <div style={{ marginTop: 20 }}>
             <button style={{ width: "100%", border: "none", borderRadius: 12, padding: "13px", fontSize: 16, fontWeight: 700, background: W.ink, color: "#fff", cursor: "pointer", opacity: busy ? 0.6 : 1 }} onClick={checkIn} disabled={busy}>

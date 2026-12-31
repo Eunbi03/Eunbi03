@@ -359,6 +359,46 @@ router.post('/check-out', requireAuth,
   }
 );
 
+// POST /api/attendance/recheck-in — 재출근: 당일 '퇴근'만 취소하고 다시 근무중 상태로.
+//  · 출근시각(check_in_time)·지각판정은 그대로 유지 → 집계/리포트 코드 영향 없음(하루 1행 모델 유지).
+//  · 퇴근 관련 필드와 work_minutes만 비우고, 조퇴/지각조퇴 상태는 정상/지각으로 되돌린다.
+//  · 근무노트(work_note_today)에 '**HH:MM 퇴근하여 HH:MM 재출근'을 자동 추가.
+//    (최종 퇴근 시 OutForm이 기존 노트를 미리 채워 다시 저장하므로 이 기록은 보존됨)
+router.post('/recheck-in', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  const userId = req.user.userId;
+  const date = await resolveActiveDate(userId);
+
+  const { rows: attRows } = await pool.query('SELECT * FROM attendance_records WHERE user_id=$1 AND date=$2', [userId, date]);
+  const record = attRows[0];
+  if (!record?.check_in_time) { res.status(409).json({ error: '출근 기록이 없습니다.' }); return; }
+  if (!record.check_out_time) { res.status(409).json({ error: '퇴근 상태가 아닙니다.' }); return; }
+
+  // 상태 되돌림: 조퇴→정상, 지각조퇴→지각 (지각·정상은 유지)
+  const revertedStatus = record.status === '조퇴' ? '정상'
+    : record.status === '지각조퇴' ? '지각'
+      : record.status;
+
+  // 근무노트 자동 기록: '**HH:MM 퇴근하여 HH:MM 재출근'
+  const outHHMM = new Date(record.check_out_time).toLocaleTimeString('en-GB', { timeZone: 'Asia/Seoul', hour12: false }).slice(0, 5);
+  const marker = `**${outHHMM} 퇴근하여 ${nowHHMM()} 재출근`;
+  const prev = (record.work_note_today || '').trim();
+  const newNote = prev ? `${prev}\n${marker}` : marker;
+
+  const { rows } = await pool.query(
+    `UPDATE attendance_records
+       SET check_out_time=NULL, check_out_lat=NULL, check_out_lng=NULL, check_out_is_field=FALSE,
+           check_out_distance_m=NULL, check_out_location_verified=NULL, check_out_place=NULL,
+           work_minutes=NULL, status=$1,
+           work_note_today=$2, daily_report=$2
+     WHERE id=$3 AND check_out_time IS NOT NULL
+     RETURNING id, check_in_time, status`,
+    [revertedStatus, newNote, record.id]
+  );
+  // 레이스 방어: 가드와 UPDATE 사이에 다른 요청이 처리했으면 0행
+  if (!rows[0]) { res.status(409).json({ error: '퇴근 상태가 아닙니다.' }); return; }
+  res.json({ success: true, record: rows[0], message: '재출근 처리되었습니다.' });
+});
+
 // PUT /api/attendance/work-note — 당일 근무노트 상시 작성/수정 (출근 후 언제든, 퇴근 후에도 당일 내 수정 가능)
 router.put('/work-note', requireAuth,
   [

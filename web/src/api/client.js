@@ -124,6 +124,7 @@ export const registerFcmToken = (token) => request("/attendance/fcm-token", { me
 export const checkIn = (location) => request("/attendance/check-in", {
   method: "POST", body: { lat: location.lat, lng: location.lng, accuracyM: location.acc, isMocked: false },
 });
+export const recheckIn = () => request("/attendance/recheck-in", { method: "POST" });
 export const startOuting = (location, destination, reason, workplaceId) => request("/attendance/outing/start", {
   method: "POST", body: { lat: location.lat, lng: location.lng, destination, reason, workplaceId: workplaceId || null },
 });
