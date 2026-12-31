@@ -2489,6 +2489,7 @@ router.get('/monthly-overview', async (req: Request, res: Response): Promise<voi
       id: w.id, name: w.name, corp: w.corp, division: w.division, team: w.team,
       remark: w.remark || '', workplaceName: w.workplace_name || '',
       irregularWorker: w.irregular_worker,
+      noteExempt: !!w.note_exempt,
       days,
       workedDays, lateMissing, noteMissing, leaveCount, clockCount,
       lateDays, missingOutDays,

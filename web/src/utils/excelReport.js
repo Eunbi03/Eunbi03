@@ -75,6 +75,10 @@ export async function downloadAttendanceRegister({ year, month, daysInMonth, dow
     if (countRow) ws.getRow(countRow).height = 22;
     ws.getRow(headerRow).height = 19;
     for (let r = dayRowStart; r <= sumRow + 2; r++) ws.getRow(r).height = 42;
+    // 근무노트/외근 행은 절반 높이로
+    if (includeNote) {
+      for (let d = 1; d <= daysInMonth; d++) ws.getRow(dayRowStart + (d - 1) * 2 + 1).height = 21;
+    }
 
     // 1행: 담당/팀장/본부장
     set("Q1", "담당", { bold: true });
@@ -108,7 +112,11 @@ export async function downloadAttendanceRegister({ year, month, daysInMonth, dow
         const c0 = colL(start), c3 = colL(start + 3);
         merge(`${c0}${countRow}:${c3}${countRow}`);
         const w = group[g];
-        const txt = w ? `지각 ${w.lateDays ?? 0} / 퇴근누락 ${w.missingOutDays ?? 0} / 노트누락 ${w.noteMissing ?? 0}` : "";
+        // 근무노트 제외 대상은 '노트누락'을 빼고 지각/퇴근누락만 표시
+        const txt = !w ? ""
+          : w.noteExempt
+            ? `지각 ${w.lateDays ?? 0} / 퇴근누락 ${w.missingOutDays ?? 0}`
+            : `지각 ${w.lateDays ?? 0} / 퇴근누락 ${w.missingOutDays ?? 0} / 노트누락 ${w.noteMissing ?? 0}`;
         set(`${c0}${countRow}`, txt, { bold: true, color: w && w.over ? RED : undefined });
       }
     }
